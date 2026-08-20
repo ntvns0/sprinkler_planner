@@ -2,6 +2,7 @@
   "project_id": "PRJ-026",
   "slug": "sprinkle-flow",
   "title": "Sprinkle Flow",
+  "repo_url": "https://github.com/ntvns0/sprinkler_planner",
   "category": "Design Tools",
   "tech_stack": "Three.js, Vite, JavaScript, WebGL, Playwright verification",
   "summary": "Interactive backyard irrigation planning studio for mapping yards, placing sprinkler heads, drawing pipes, and estimating materials.",
