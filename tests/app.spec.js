@@ -187,7 +187,12 @@ test('downloads a dimensioned, print-ready blueprint', async ({ page }) => {
   await expect(page.locator('#toast')).toContainText('Print it at 100%');
 });
 
-test('imports, transforms, calibrates, and persists a satellite reference', async ({ page }) => {
+test('imports, transforms, calibrates, and persists a satellite reference', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile-chromium',
+    'Coordinate-driven mouse calibration is covered by the desktop browser project.'
+  );
+
   const referenceSvg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600">
       <rect width="1200" height="600" fill="#6f8f58"/>
@@ -319,7 +324,12 @@ test('moves, resizes, rotates, and persists the house', async ({ page }) => {
   expect(house).toMatchObject({ x: 5, z: 7, width: 18, depth: 10, rotation: 30 });
 });
 
-test('fits a long skinny lot across top, angled, and custom orbit views', async ({ page }) => {
+test('fits a long skinny lot across top, angled, and custom orbit views', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile-chromium',
+    'Mouse-drag orbit behavior is covered by the desktop browser project.'
+  );
+
   await page.locator('#propertyWidth').fill('30');
   await page.locator('#propertyDepth').fill('300');
   await page.locator('#applyPropertySize').click();
