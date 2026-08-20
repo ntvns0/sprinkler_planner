@@ -1,0 +1,31 @@
+{
+  "project_id": "PRJ-026",
+  "slug": "sprinkle-flow",
+  "title": "Sprinkle Flow",
+  "category": "Design Tools",
+  "tech_stack": "Three.js, Vite, JavaScript, WebGL, Playwright verification",
+  "summary": "Interactive backyard irrigation planning studio for mapping yards, placing sprinkler heads, drawing pipes, and estimating materials.",
+  "status": "active",
+  "preview_dir": "dist",
+  "preview_entry": "index.html",
+  "build_command": "npm install && npm run build",
+  "run_commands": [
+    "npm run dev",
+    "npm run build"
+  ],
+  "highlights": [
+    "Three.js yard canvas with coverage overlays, heads, pipe runs, zones, patios, and trees.",
+    "Selection inspector supports moving, renaming, saving, loading, deleting, and resetting plans.",
+    "Explicitly labeled draft guidance, flow budgets, pipe length, and material estimates support early irrigation layouts without implying hydraulic validation."
+  ],
+  "services": [
+    {
+      "slug": "web",
+      "label": "Sprinkle Flow Vite app",
+      "command": "npm run dev -- --host 127.0.0.1 --port 5230 --strictPort",
+      "open_url": "http://127.0.0.1:5230",
+      "health_url": "http://127.0.0.1:5230",
+      "description": "Runs the backyard sprinkler planning canvas locally."
+    }
+  ]
+}

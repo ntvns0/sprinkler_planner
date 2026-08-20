@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en" data-theme="linen" data-theme-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sprinkle Flow</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Caveat:wght@400..700&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&family=Kalam:wght@300;400;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&display=swap"
+      rel="stylesheet">
+    <script>
+      // Set the theme before first paint so the app never flashes the wrong surface.
+      (() => {
+        const known = ['linen', 'kraft', 'deckle', 'botanical', 'blueprint', 'architectural', 'slate', 'nocturne'];
+        const legacy = { dark: 'slate', light: 'linen' };
+        let stored = localStorage.getItem('sprinkler-planner-theme');
+        if (legacy[stored]) stored = legacy[stored];
+        if (!known.includes(stored)) {
+          stored = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'slate' : 'linen';
+        }
+        document.documentElement.setAttribute('data-theme', stored);
+        document.documentElement.setAttribute(
+          'data-theme-mode',
+          ['blueprint', 'architectural', 'slate', 'nocturne'].includes(stored) ? 'dark' : 'light'
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <!--
+      Displacement filters for the Deckle theme. They are inert under every other
+      theme: nothing references them unless `[data-theme="deckle"]` is active.
+      Kept as live SVG (rather than data URIs) because a filter has to be
+      addressable by `url(#id)` from CSS.
+    -->
+    <svg class="ink-defs" aria-hidden="true" focusable="false">
+      <defs>
+        <!-- Nudges letterforms off their perfect vector outlines, so the same
+             glyph never renders quite the same way twice. -->
+        <filter id="f-ink" x="-6%" y="-6%" width="112%" height="112%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.045 0.09"
+                        numOctaves="3" seed="11" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4"
+                             xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+
+        <!-- Same idea, gentler: small UI labels can afford far less wobble
+             than a masthead before they stop being readable. -->
+        <filter id="f-ink-fine" x="-8%" y="-8%" width="116%" height="116%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11"
+                        numOctaves="3" seed="7" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="0.7"
+                             xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+
+        <!-- Chews the machine-straight edge off a panel. A deckle is a slow
+             wander, not a row of teeth, so: long wavelength, small scale. -->
+        <filter id="f-deckle" x="-4%" y="-4%" width="108%" height="108%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.0055 0.0075"
+                        numOctaves="4" seed="19" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="4"
+                             xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+    </svg>
+
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div class="brand-copy">
+            <h1>Sprinkle Flow</h1>
+            <p>Backyard irrigation studio</p>
+          </div>
+        </div>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <div class="project-title">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div>
+            <h2>Maple Yard Draft</h2>
+            <p id="lotSizeLabel">64 x 42 ft lot</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <div class="action-group" role="group" aria-label="History">
+            <button class="icon-button" type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)">
+              <i data-lucide="undo-2"></i>
+            </button>
+            <button class="icon-button" type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
+              <i data-lucide="redo-2"></i>
+            </button>
+          </div>
+
+          <div class="action-group" role="group" aria-label="Plan storage">
+            <button class="icon-button" type="button" id="savePlan" aria-label="Save plan" title="Save to this browser">
+              <i data-lucide="save"></i>
+            </button>
+            <button class="icon-button" type="button" id="loadPlan" aria-label="Load plan" title="Load from this browser">
+              <i data-lucide="folder-open"></i>
+            </button>
+            <button class="icon-button" type="button" id="resetPlan" aria-label="Reset plan" title="Reset plan">
+              <i data-lucide="rotate-ccw"></i>
+            </button>
+          </div>
+
+          <div class="action-group" role="group" aria-label="Files and exports">
+            <button
+              class="icon-button"
+              type="button"
+              id="downloadProject"
+              aria-label="Download project file"
+              title="Download project file"
+            >
+              <i data-lucide="download"></i>
+            </button>
+            <button
+              class="icon-button"
+              type="button"
+              id="openProject"
+              aria-label="Open project file"
+              title="Open project file"
+            >
+              <i data-lucide="upload"></i>
+            </button>
+            <button
+              class="icon-button"
+              type="button"
+              id="downloadBlueprint"
+              aria-label="Download dimensioned blueprint"
+              title="Download dimensioned blueprint"
+            >
+              <i data-lucide="file-down"></i>
+            </button>
+            <input
+              class="visually-hidden"
+              id="projectUpload"
+              type="file"
+              accept=".sprinkler-plan,.json,application/json"
+            />
+          </div>
+
+          <div class="action-group" role="group" aria-label="View">
+            <button
+              class="icon-button"
+              type="button"
+              id="fitScreen"
+              aria-label="Fit property to screen"
+              title="Fit property to screen (F)"
+            >
+              <i data-lucide="maximize"></i>
+            </button>
+          </div>
+
+          <div class="theme-menu">
+            <button
+              class="theme-button"
+              type="button"
+              id="themeToggle"
+              aria-label="Choose canvas theme"
+              title="Choose canvas theme"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="themePopover"
+            >
+              <span class="swatch-stack" id="themeButtonSwatch" aria-hidden="true"></span>
+              <span id="themeButtonLabel">Linen</span>
+              <i data-lucide="chevron-down"></i>
+            </button>
+            <div class="theme-popover" id="themePopover" role="dialog" aria-label="Canvas themes" hidden>
+              <div class="theme-popover-head">
+                <strong>Canvas theme</strong>
+                <p>Same tools and measurements — a different surface to draw on.</p>
+              </div>
+              <div class="theme-grid" id="themeGrid"></div>
+            </div>
+          </div>
+
+          <button
+            class="primary-button"
+            type="button"
+            id="optimize"
+            title="Builds and scores several layouts, then keeps the best one for you to refine"
+          >
+            <i data-lucide="sparkles"></i>
+            <span>Build smart layout</span>
+          </button>
+        </div>
+      </header>
+
+      <aside class="panel sidebar" aria-label="Planning tools">
+        <section class="tool-section" aria-labelledby="tools-title">
+          <div class="section-heading">
+            <h2 id="tools-title">Tools</h2>
+          </div>
+
+          <div class="mode-switch" role="toolbar" aria-label="Pointer modes">
+            <button class="tool-button is-active" type="button" data-tool="select" aria-label="Select">
+              <i data-lucide="mouse-pointer-2"></i>
+              <span>Select</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="pan" aria-label="Pan canvas">
+              <i data-lucide="hand"></i>
+              <span>Pan</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="orbit" aria-label="Orbit camera">
+              <i data-lucide="rotate-3d"></i>
+              <span>Orbit</span>
+            </button>
+          </div>
+
+          <div class="tool-grid" role="toolbar" aria-label="Drawing tools">
+            <button class="tool-button" type="button" data-tool="sprinkler" aria-label="Add sprinkler head">
+              <i data-lucide="circle-dot"></i>
+              <span>Head</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="pipe" aria-label="Draw pipe">
+              <i data-lucide="route"></i>
+              <span>Pipe</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="valve" aria-label="Add valve">
+              <i data-lucide="package-plus"></i>
+              <span>Valve</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="lawnArea" aria-label="Add lawn area">
+              <i data-lucide="land-plot"></i>
+              <span>Lawn</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="patio" aria-label="Add patio">
+              <i data-lucide="brick-wall"></i>
+              <span>Patio</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="tree" aria-label="Add tree">
+              <i data-lucide="tree-pine"></i>
+              <span>Tree</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="path" aria-label="Add path stone">
+              <i data-lucide="circle-plus"></i>
+              <span>Stone</span>
+            </button>
+            <button class="tool-button" type="button" data-tool="boundary" aria-label="Edit yard boundary">
+              <i data-lucide="scan-line"></i>
+              <span>Boundary</span>
+            </button>
+            <button
+              class="tool-button"
+              type="button"
+              data-tool="reference"
+              id="referenceTool"
+              aria-label="Move site reference"
+              disabled
+            >
+              <i data-lucide="image"></i>
+              <span>Image</span>
+            </button>
+          </div>
+
+          <p class="tool-hint" id="toolHint">Select and drag objects to move them.</p>
+        </section>
+
+        <details class="disclosure" id="headSection" open>
+          <summary>
+            <h2>Head &amp; coverage</h2>
+            <span class="disclosure-chevron"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="disclosure-body">
+            <label class="catalog-field">
+              <span>Head type</span>
+              <select id="headCatalog" aria-describedby="headCatalogDescription">
+                <option value="spray">Fixed spray</option>
+                <option value="spray-van">Fixed spray, adjustable arc</option>
+                <option value="rotor">Gear rotor</option>
+                <option value="strip">Strip nozzle</option>
+                <option value="bubbler">Flood bubbler</option>
+                <option value="drip">Drip emitter</option>
+                <option value="custom">Custom head</option>
+              </select>
+            </label>
+            <p class="catalog-description" id="headCatalogDescription">
+              Compact, precise coverage for small lawns and edges.
+            </p>
+            <label class="control">
+              <span>Radius</span>
+              <input id="radius" type="range" min="1" max="50" step="1" value="12" />
+              <output id="radiusValue">12 ft</output>
+            </label>
+            <label class="control">
+              <span>Arc</span>
+              <input id="arc" type="range" min="45" max="360" step="15" value="180" />
+              <output id="arcValue">180 deg</output>
+            </label>
+            <label class="control">
+              <span>Aim</span>
+              <input id="direction" type="range" min="0" max="355" step="5" value="45" />
+              <output id="directionValue">45 deg</output>
+            </label>
+            <label class="control">
+              <span>Flow</span>
+              <input id="flow" type="range" min="0.1" max="10" step="0.1" value="1.6" />
+              <output id="flowValue">1.6 gpm</output>
+            </label>
+          </div>
+        </details>
+
+        <details class="disclosure" id="propertySection" open>
+          <summary>
+            <h2>Property size</h2>
+            <span class="disclosure-chevron"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="property-fields">
+              <label>
+                <span>Width</span>
+                <input id="propertyWidth" type="number" min="10" max="1000" step="1" value="64" />
+              </label>
+              <span aria-hidden="true">×</span>
+              <label>
+                <span>Depth</span>
+                <input id="propertyDepth" type="number" min="10" max="1000" step="1" value="42" />
+              </label>
+            </div>
+            <button class="secondary-button full-button" type="button" id="applyPropertySize">
+              Apply rectangular property
+            </button>
+            <p class="note">Sets an exact base rectangle in feet. You can still reshape its corners afterward.</p>
+          </div>
+        </details>
+
+        <details class="disclosure" id="supplySection">
+          <summary>
+            <h2>Water supply</h2>
+            <span class="disclosure-chevron"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="disclosure-body">
+            <p class="note" id="supplyAssumptionNote">
+              Assuming a 3/4 in service line at 50 psi. That is the most common
+              residential size, but a 1 in service carries roughly 60% more water
+              and changes every zone in this plan.
+            </p>
+            <label class="catalog-field">
+              <span>Service line size</span>
+              <select id="supplyPipeSize">
+                <option value="0.5">1/2 in</option>
+                <option value="0.75" selected>3/4 in</option>
+                <option value="1">1 in</option>
+                <option value="1.25">1-1/4 in</option>
+                <option value="1.5">1-1/2 in</option>
+              </select>
+            </label>
+            <div class="property-fields">
+              <label>
+                <span>Static pressure</span>
+                <input id="supplyStaticPressure" type="number" min="15" max="150" step="1" value="50" />
+              </label>
+              <label>
+                <span>Mainline run</span>
+                <input id="supplyMainlineFeet" type="number" min="0" max="2000" step="5" value="50" />
+              </label>
+            </div>
+            <label class="control">
+              <span>Measured flow</span>
+              <input id="supplyMeasuredFlow" type="number" min="0" max="100" step="0.5" placeholder="optional" />
+            </label>
+            <p class="note">
+              Time how long a 5 gallon bucket takes to fill from an outside tap,
+              then divide 300 by the seconds. Entering that replaces the assumed
+              figure below with a measured one.
+            </p>
+            <p class="summary-disclaimer" id="supplyCapacityNote">
+              Usable flow: 8.3 gpm (assumed from service line size).
+            </p>
+          </div>
+        </details>
+
+        <details class="disclosure" id="referenceSection" open>
+          <summary>
+            <h2>Site reference</h2>
+            <span class="disclosure-chevron"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="section-heading">
+              <span class="section-kicker">underlay image</span>
+              <button class="text-button" type="button" id="removeReference" hidden>Remove</button>
+            </div>
+            <form class="map-search" id="mapSearchForm">
+              <label class="visually-hidden" for="mapSearchInput">Property address</label>
+              <div class="map-search-row">
+                <input
+                  id="mapSearchInput"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Find a property address"
+                />
+                <button class="secondary-button" type="submit" id="mapSearchButton">
+                  <i data-lucide="search"></i>
+                  <span class="visually-hidden">Search for this address</span>
+                </button>
+              </div>
+              <label class="map-search-source">
+                <span>Imagery</span>
+                <select id="mapSourceSelect">
+                  <option value="usgs">USGS NAIP Plus — public domain</option>
+                </select>
+              </label>
+            </form>
+            <ul class="map-results" id="mapResults" hidden></ul>
+            <p class="note" id="mapSearchStatus" hidden role="status"></p>
+            <p class="note">Address search © OpenStreetMap contributors. Aerial imagery © USGS/USDA.</p>
+            <label class="import-button" for="referenceUpload">
+              <i data-lucide="image-up"></i>
+              <span>Or import your own image</span>
+            </label>
+            <input id="referenceUpload" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp" />
+            <p id="referenceEmpty">
+              Search an address for a temporary, scaled public-domain aerial underlay, or import a survey or image. Remote pixels are not saved with the plan.
+            </p>
+            <div class="reference-controls" id="referenceControls" hidden>
+              <div class="reference-meta">
+                <strong id="referenceName">Site reference</strong>
+                <span id="referenceDimensions">64 × 42 ft</span>
+              </div>
+              <p class="reference-attribution" id="referenceAttribution" hidden></p>
+              <label class="reference-field">
+                <span>Width</span>
+                <div>
+                  <input id="referenceWidth" type="number" min="5" max="1000" step="1" />
+                  <small>ft</small>
+                </div>
+              </label>
+              <label class="reference-field">
+                <span>Depth</span>
+                <div>
+                  <input id="referenceDepth" type="number" min="5" max="1000" step="1" />
+                  <small>ft</small>
+                </div>
+              </label>
+              <label class="reference-field">
+                <span>Rotation</span>
+                <div>
+                  <input id="referenceRotation" type="range" min="0" max="355" step="1" />
+                  <output id="referenceRotationValue">0°</output>
+                </div>
+              </label>
+              <label class="reference-field">
+                <span>Opacity</span>
+                <div>
+                  <input id="referenceOpacity" type="range" min="0.15" max="1" step="0.05" />
+                  <output id="referenceOpacityValue">70%</output>
+                </div>
+              </label>
+              <div class="reference-toggles">
+                <label class="check-row compact-check">
+                  <input id="showReference" type="checkbox" checked />
+                  <span>Show</span>
+                </label>
+                <label class="check-row compact-check">
+                  <input id="lockReference" type="checkbox" />
+                  <span>Lock element</span>
+                </label>
+              </div>
+              <div class="calibration-card" id="calibrationCard">
+                <div>
+                  <strong>Scale from a known distance</strong>
+                  <p id="calibrationHint">Enter the real distance, then click both ends on the image.</p>
+                </div>
+                <div class="calibration-action">
+                  <label>
+                    <span class="visually-hidden">Known distance in feet</span>
+                    <input id="calibrationDistance" type="number" min="1" max="1000" step="1" value="50" />
+                    <small>ft</small>
+                  </label>
+                  <button class="secondary-button" type="button" id="startCalibration">Set scale</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="disclosure" id="shortcutsSection">
+          <summary>
+            <h2>Keyboard &amp; mouse</h2>
+            <span class="disclosure-chevron"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="disclosure-body">
+            <p class="note navigation-hint">
+              Arrows or WASD pan; <strong>+</strong>/<strong>−</strong> zoom; <strong>F</strong> fits the property.
+              Space-drag or middle-drag pans, and right-drag or the Orbit tool rotates. <strong>1</strong>/<strong>2</strong>/<strong>3</strong>
+              jump to the top, left, and right views.
+            </p>
+          </div>
+        </details>
+      </aside>
+
+      <main class="workspace">
+        <section class="scene-shell" aria-label="Backyard planning canvas">
+          <canvas id="yardCanvas"></canvas>
+
+          <div class="canvas-layer canvas-layer--top-left">
+            <div class="mode-pill" id="modePill" hidden></div>
+            <section class="first-yard-card" id="firstYardCard" aria-label="Get started">
+              <div class="first-yard-kicker">Your first plan</div>
+              <strong id="firstYardTitle">Map, mark, then make it flow.</strong>
+              <p id="firstYardCopy">Start with the lawn you want to water. Smart Layout will create an editable first draft.</p>
+              <ol class="first-yard-steps" id="firstYardSteps">
+                <li data-step="lawn">Mark the lawn</li>
+                <li data-step="supply">Check water supply</li>
+                <li data-step="layout">Build a draft</li>
+              </ol>
+              <button class="first-yard-action" type="button" id="firstYardAction">Build my first layout</button>
+              <button class="first-yard-dismiss" type="button" id="firstYardDismiss">Hide guide</button>
+            </section>
+          </div>
+
+          <div class="canvas-layer canvas-layer--top-right">
+            <div class="segmented" role="group" aria-label="View mode">
+              <button class="is-active" type="button" data-view="design">Design</button>
+              <button type="button" data-view="coverage">Coverage</button>
+              <button
+                type="button"
+                data-view="pressure"
+                title="Hydraulic pressure analysis is not implemented yet"
+                disabled
+              >
+                Pressure
+              </button>
+            </div>
+            <div class="layer-toggles" role="group" aria-label="Overlays">
+              <label class="chip-toggle" title="Show the measurement grid">
+                <input id="showGrid" type="checkbox" checked />
+                <span>Grid</span>
+              </label>
+              <label class="chip-toggle" title="Show coverage sectors">
+                <input id="showCoverage" type="checkbox" checked />
+                <span>Coverage</span>
+              </label>
+              <label class="chip-toggle" title="Show boundary dimensions">
+                <input id="showDimensions" type="checkbox" checked />
+                <span>Dimensions</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="canvas-layer canvas-layer--right">
+            <div class="canvas-rail" role="group" aria-label="Canvas navigation">
+              <div class="navigation-pad" role="group" aria-label="Move around canvas">
+                <button type="button" data-nav-orbit="-15" aria-label="Orbit camera left" title="Orbit camera left">
+                  <i data-lucide="rotate-ccw"></i>
+                </button>
+                <button type="button" data-nav-pan="0,1" aria-label="Pan view up" title="Pan view up">
+                  <i data-lucide="arrow-up"></i>
+                </button>
+                <button type="button" data-nav-orbit="15" aria-label="Orbit camera right" title="Orbit camera right">
+                  <i data-lucide="rotate-cw"></i>
+                </button>
+                <button type="button" data-nav-pan="-1,0" aria-label="Pan view left" title="Pan view left">
+                  <i data-lucide="arrow-left"></i>
+                </button>
+                <button type="button" data-nav-fit aria-label="Center and fit property" title="Center and fit property">
+                  <i data-lucide="locate-fixed"></i>
+                </button>
+                <button type="button" data-nav-pan="1,0" aria-label="Pan view right" title="Pan view right">
+                  <i data-lucide="arrow-right"></i>
+                </button>
+                <span aria-hidden="true"></span>
+                <button type="button" data-nav-pan="0,-1" aria-label="Pan view down" title="Pan view down">
+                  <i data-lucide="arrow-down"></i>
+                </button>
+              </div>
+
+              <div class="rail-divider" aria-hidden="true"></div>
+
+              <div class="perspective-controls" role="group" aria-label="Camera perspective">
+                <button type="button" data-camera-preset="left" aria-label="Left angled view" title="Left angled view (2)">
+                  Left
+                </button>
+                <button type="button" data-camera-preset="top" aria-label="Top view" title="Top view (1)">Top</button>
+                <button
+                  class="is-active"
+                  type="button"
+                  data-camera-preset="right"
+                  aria-label="Right angled view"
+                  title="Right angled view (3)"
+                >
+                  Right
+                </button>
+              </div>
+
+              <div class="rail-divider" aria-hidden="true"></div>
+
+              <div class="zoom-controls" role="group" aria-label="Zoom">
+                <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (−)">
+                  <i data-lucide="minus"></i>
+                </button>
+                <button type="button" id="fitView" aria-label="Fit property in view" title="Fit property in view (F)">
+                  <i data-lucide="maximize"></i>
+                </button>
+                <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in (+)">
+                  <i data-lucide="plus"></i>
+                </button>
+              </div>
+
+              <output class="zoom-level" id="zoomLevel">100% zoom</output>
+            </div>
+          </div>
+
+          <div class="canvas-layer canvas-layer--bottom">
+            <div class="console">
+              <div class="canvas-hud">
+                <div class="metric">
+                  <span>Heads</span>
+                  <strong id="headsCount">0</strong>
+                </div>
+                <div class="metric">
+                  <span>Pipe</span>
+                  <strong id="pipeLength">0 ft</strong>
+                </div>
+                <div class="metric">
+                  <span>Flow</span>
+                  <strong id="totalFlow">0 gpm</strong>
+                </div>
+                <div class="metric">
+                  <span>Yard</span>
+                  <strong id="yardArea">0 sq ft</strong>
+                </div>
+              </div>
+
+              <div class="simulation-hud" id="simulationHud">
+                <div class="sim-controls">
+                  <button class="sim-play-button" type="button" id="simPlay" aria-label="Simulate Zone Run" title="Simulate Run">
+                    <i data-lucide="play" id="simPlayIcon"></i>
+                    <span id="simPlayText">Simulate Run</span>
+                  </button>
+                  <button class="sim-step-button" type="button" id="simNext" aria-label="Next zone" title="Next Zone">
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+                <div class="sim-status" id="simStatus">
+                  <span class="sim-zone-name" id="simZoneName">System Idle</span>
+                  <div class="sim-progress-bar">
+                    <div class="sim-progress-fill" id="simProgressFill" style="width: 0%;"></div>
+                  </div>
+                </div>
+                <div class="sim-telemetry">
+                  <small>Live Output</small>
+                  <strong id="simLiveFlow">0.0 GPM</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="panel inspector" aria-label="Plan details">
+        <section class="tool-section">
+          <div class="summary">
+            <h2>Plan Review</h2>
+            <div class="score-ring" aria-label="Plan review score">
+              <span id="score">—</span>
+            </div>
+            <p id="healthText">
+              Add a lawn area and place heads to review this layout.
+            </p>
+            <p class="summary-disclaimer" id="scoreDisclaimer">
+              Measured from coverage sampling and pipe hydraulics. It does not account for wind, soil, slope, or local code.
+            </p>
+          </div>
+          <ul class="check-list" id="checkList" aria-label="Plan checks"></ul>
+        </section>
+
+        <section class="tool-section">
+          <div class="section-heading">
+            <h2>Selection</h2>
+            <button class="danger-button" type="button" id="deleteSelection" disabled>
+              <i data-lucide="trash-2"></i>
+              <span>Delete</span>
+            </button>
+          </div>
+          <div id="selectionCard" class="selection-card is-empty">
+            <p id="selectionEmpty">Select an object on the canvas to edit it.</p>
+            <div id="selectionFields" class="selection-fields" hidden>
+              <div class="element-state-fields" id="elementStateFields">
+                <label>
+                  <input id="selectedVisible" type="checkbox" checked />
+                  <span>Visible</span>
+                </label>
+                <label>
+                  <input id="selectedLocked" type="checkbox" />
+                  <span>Locked</span>
+                </label>
+              </div>
+              <label>
+                <span>Name</span>
+                <input id="selectedName" type="text" autocomplete="off" />
+              </label>
+              <div class="field-pair">
+                <label>
+                  <span>X</span>
+                  <input id="selectedX" type="number" step="1" />
+                </label>
+                <label>
+                  <span>Z</span>
+                  <input id="selectedZ" type="number" step="1" />
+                </label>
+              </div>
+              <div class="sizing-fields" id="sizingFields" hidden>
+                <div class="field-pair">
+                  <label>
+                    <span>Width</span>
+                    <input id="selectedWidth" type="number" min="2" max="60" step="1" />
+                  </label>
+                  <label>
+                    <span>Depth</span>
+                    <input id="selectedDepth" type="number" min="2" max="40" step="1" />
+                  </label>
+                </div>
+                <label>
+                  <span>Rotation</span>
+                  <div class="rotation-field">
+                    <input id="selectedRotation" type="range" min="0" max="355" step="5" />
+                    <output id="selectedRotationValue">0 deg</output>
+                  </div>
+                </label>
+              </div>
+              <div class="assignment-fields" id="sprinklerZoneFields" hidden>
+                <strong>Valve zone</strong>
+                <div class="field-pair">
+                  <label>
+                    <span>Assigned valve</span>
+                    <select id="selectedValve"></select>
+                  </label>
+                </div>
+                <p id="selectedZoneStatus"></p>
+              </div>
+              <div class="assignment-fields" id="valveFields" hidden>
+                <strong>Valve configuration</strong>
+                <div class="field-pair">
+                  <label>
+                    <span>Supply pipe size</span>
+                    <select id="selectedValvePipeSize">
+                      <option value="0.75">3/4 inch</option>
+                      <option value="1">1 inch</option>
+                      <option value="1.25">1-1/4 inch</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="field-pair">
+                  <label>
+                    <span>Run time (minutes)</span>
+                    <input id="selectedValveRunTime" type="number" min="1" max="300" step="1" />
+                  </label>
+                </div>
+                <p>Typically 10-20 min for sprays, 30-50 min for rotors.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tool-section">
+          <div class="section-heading">
+            <h2>Objects</h2>
+            <span class="section-kicker">layers</span>
+          </div>
+          <div id="objectList" class="object-list"></div>
+        </section>
+
+        <section class="tool-section">
+          <div class="section-heading">
+            <h2>Valves</h2>
+            <span class="section-kicker">capacity</span>
+          </div>
+          <div id="zoneSummary" class="zone-summary"></div>
+        </section>
+
+        <section class="tool-section">
+          <div class="section-heading">
+            <h2>Materials</h2>
+            <span class="section-kicker">estimate</span>
+          </div>
+          <dl class="materials">
+            <div>
+              <dt>1 in PVC</dt>
+              <dd id="pvcEstimate">0 ft</dd>
+            </div>
+            <div>
+              <dt>Pop-up heads</dt>
+              <dd id="headEstimate">0</dd>
+            </div>
+            <div>
+              <dt>Valves</dt>
+              <dd id="valveEstimate">1</dd>
+            </div>
+          </dl>
+          <p class="prototype-note">
+            Coverage sectors and zone budgets are planning guides, not hydraulic results.
+          </p>
+        </section>
+      </aside>
+    </div>
+    <div class="layout-reveal" id="layoutReveal" hidden role="dialog" aria-modal="true" aria-labelledby="layoutRevealTitle">
+      <div class="layout-reveal-card">
+        <span class="layout-reveal-sparkle" aria-hidden="true">✦</span>
+        <span class="section-kicker">Smart layout draft</span>
+        <h2 id="layoutRevealTitle">A stronger starting point.</h2>
+        <p id="layoutRevealSummary">Your editable layout is ready.</p>
+        <div class="layout-delta-grid" id="layoutDeltaGrid"></div>
+        <p class="layout-reveal-note">This is a planning draft—review field conditions, pressure, and local requirements before building.</p>
+        <button class="primary-button" type="button" id="layoutRevealClose">Explore the draft</button>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
